@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Add a switch between live streaming results (`streaming`, the default) and segment-level results (`nostream`).
+- Enable Doubao semantic smoothing (DDC) in both modes to reduce filler and repetition.
+
 ## 1.0.3
 
 - Credit Jiaxin Han (GitHub: Kambrian) in the README, package metadata, and license.

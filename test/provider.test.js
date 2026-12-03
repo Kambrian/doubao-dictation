@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import {buildProvider,frame,parseFrame,decodeAudio} from '../provider.js';
 test('binary response parsing tolerates empty results, identifies final and rejects truncation',()=>{
  assert.deepEqual(parseFrame(frame(0x90,Buffer.from('{"result":null}'))),{body:{result:null},final:false});
@@ -48,6 +49,35 @@ test('catalog construction requires no credential and blank keys are unconfigure
   assert.throws(() => provider.createSession({}), /DOUBAO_ASR_API_KEY is missing/);
   process.env.DOUBAO_ASR_API_KEY = '   ';
   assert.equal(provider.isConfigured(), false);
+ } finally {
+  if (previousKey === undefined) delete process.env.DOUBAO_ASR_API_KEY;
+  else process.env.DOUBAO_ASR_API_KEY = previousKey;
+ }
+});
+
+test('plugin mode selects the endpoint and keeps DDC enabled', () => {
+ const previousKey = process.env.DOUBAO_ASR_API_KEY;
+ process.env.DOUBAO_ASR_API_KEY = 'test-key';
+ try {
+  let options;
+  const provider = buildProvider({
+   createRealtimeTranscriptionWebSocketSession(sessionOptions) {
+    options = sessionOptions;
+    return {};
+   },
+  });
+  assert.deepEqual(provider.resolveConfig({}), { mode: 'streaming' });
+  for (const [mode, endpoint] of [['streaming', 'bigmodel'], ['nostream', 'bigmodel_nostream']]) {
+   const cfg = { plugins: { entries: { 'doubao-dictation': { config: { mode } } } } };
+   provider.createSession({ providerConfig: provider.resolveConfig({ cfg }) });
+   assert.equal(new URL(options.url).pathname, `/api/v3/sauc/${endpoint}`);
+   options.onOpen({
+    sendBinary(data) {
+     const { request } = JSON.parse(gunzipSync(data.subarray(8)));
+     assert.equal(request.enable_ddc, true);
+    },
+   });
+  }
  } finally {
   if (previousKey === undefined) delete process.env.DOUBAO_ASR_API_KEY;
   else process.env.DOUBAO_ASR_API_KEY = previousKey;

@@ -6,7 +6,7 @@
 
 **给 OpenClaw 加上豆包语音听写：按住麦克风说话，将语音转成输入框中的文字。**
 
-插件接入火山引擎豆包 ASR 2.0，录音时持续返回识别文本，结束录音后返回最终结果。
+插件接入火山引擎豆包 ASR 2.0，默认边说边出字，结束录音后返回最终结果。
 适合习惯用中文语音输入的用户；也可识别服务支持的其他语言。
 
 - **边说边识别**：使用流式接口，无需先上传整段录音文件。
@@ -25,7 +25,7 @@
 下载插件包后安装：
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.0.3.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.1.0.tgz --force --accept-capabilities
 ```
 
 将自己的语音 Key 写入 OpenClaw 状态目录下的 `.env` 文件，默认位置为
@@ -47,6 +47,18 @@ openclaw gateway call talk.catalog --json
 `doubao-dictation`。此命令会替换原来的默认语音模型；如需恢复，请先记下原值。
 显式配置的其他听写服务可能优先于该默认值。
 
+### 切换听写模式
+
+默认的 `streaming` 模式会边说边出字。`nostream` 仍然边说边上传音频，按段返回结果。
+短句通常在松开麦克风后出字。两种模式都启用了语义顺滑，可以减少语气词和口语重复。
+
+```sh
+# 切换到 nostream
+openclaw config set plugins.entries.doubao-dictation.config.mode nostream
+# 切回默认模式
+openclaw config set plugins.entries.doubao-dictation.config.mode streaming
+```
+
 ### 使用范围与隐私
 
 本文的听写入口指 **OpenClaw WebUI**。Android 等原生客户端可能仍调用手机系统的
@@ -60,8 +72,8 @@ openclaw gateway call talk.catalog --json
 
 ## English
 
-Portable Doubao ASR 2.0 streaming dictation provider for OpenClaw. Returns partial
-text while recording and a final transcript after Stop. No build step, Python,
+Portable Doubao ASR 2.0 dictation provider for OpenClaw. By default it returns
+partial text while recording and a final transcript after Stop. No build step, Python,
 ffmpeg, or additional runtime dependencies. The OpenClaw host supplies the
 WebSocket transport.
 
@@ -69,7 +81,7 @@ WebSocket transport.
 
 - OpenClaw **2026.11.2 or later** with native realtime transcription provider
   factories and the Gateway relay transcription API. Verified on 2026.11.2;
-  compatibility with future host releases is not guaranteed.
+  both dictation modes were tested on 2026.12.1.
 - A Volcengine speech API key authorized for resource
   **`volc.seedasr.sauc.duration`**. A chat-model API key or access to another speech
   resource does not establish access to this one.
@@ -77,11 +89,11 @@ WebSocket transport.
 
 ## Install
 
-Download `doubao-dictation-1.0.3.tgz` from the
+Download `doubao-dictation-1.1.0.tgz` from the
 [GitHub releases](https://github.com/Kambrian/doubao-dictation/releases), then run:
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.0.3.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.1.0.tgz --force --accept-capabilities
 ```
 
 `--force` acknowledges this local package source; `--accept-capabilities`
@@ -133,9 +145,20 @@ No WebUI asset patches are included.
 
 ## Protocol and data
 
-Uses `wss://openspeech.bytedance.com/api/v3/sauc/bigmodel`, resource
-`volc.seedasr.sauc.duration`, model `bigmodel`, with punctuation and cumulative
-results. Audio arrives from the Gateway as mono G.711 mu-law/8 kHz. It is decoded
+The default `streaming` mode uses the `bigmodel` endpoint for live results.
+The optional `nostream` mode uses `bigmodel_nostream` for segment-level results
+while still uploading audio as you speak. For short dictations the text usually
+arrives after Stop. Switch modes with either command and restart the Gateway if
+the CLI reports a restart is required:
+
+```sh
+openclaw config set plugins.entries.doubao-dictation.config.mode nostream
+openclaw config set plugins.entries.doubao-dictation.config.mode streaming
+```
+
+Both modes use resource `volc.seedasr.sauc.duration` and model `bigmodel`,
+with punctuation, semantic smoothing (DDC), and cumulative results.
+Audio arrives from the Gateway as mono G.711 mu-law/8 kHz. It is decoded
 and upsampled to PCM16/16 kHz, then sent in gzip-compressed binary frames.
 Upsampling does not recover frequencies lost in the original audio.
 
@@ -152,9 +175,6 @@ report the numeric code without copying remote response bodies.
 
 Protocol reference:
 https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-automatic-speech-recognition-websocket?lang=zh
-
-That reference describes the `bigmodel_nostream` utterance variant. This plugin
-uses the streaming `bigmodel` endpoint, tested with the resource above.
 
 ## Development and packaging
 

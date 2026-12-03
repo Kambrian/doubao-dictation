@@ -1,7 +1,10 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 
-const ENDPOINT = 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel';
+const ENDPOINTS = {
+  streaming: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel',
+  nostream: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream',
+};
 const RESOURCE = 'volc.seedasr.sauc.duration';
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const FINAL_TIMEOUT_MS = 14000;
@@ -65,7 +68,11 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
     label: 'Doubao Streaming Dictation',
     defaultModel: 'bigmodel',
     autoSelectOrder: 10,
-    resolveConfig: () => ({}),
+    resolveConfig: ({ cfg }) => ({
+      mode: cfg?.plugins?.entries?.['doubao-dictation']?.config?.mode === 'nostream'
+        ? 'nostream'
+        : 'streaming',
+    }),
     isConfigured,
     isConfiguredAsync: async () => isConfigured(),
     createSession(request) {
@@ -97,7 +104,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
       const session = createRealtimeTranscriptionWebSocketSession({
         providerId: 'doubao-dictation',
         callbacks: { onError: fail },
-        url: ENDPOINT,
+        url: request.providerConfig?.mode === 'nostream' ? ENDPOINTS.nostream : ENDPOINTS.streaming,
         headers: {
           'X-Api-Key': key,
           'X-Api-Resource-Id': RESOURCE,
@@ -112,7 +119,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
           transport.sendBinary(frame(0x10, Buffer.from(JSON.stringify({
             user: { uid: 'openclaw-dictation' },
             audio: { format: 'pcm', rate: 16000, bits: 16, channel: 1 },
-            request: { model_name: 'bigmodel', enable_punc: true, result_type: 'full' },
+            request: { model_name: 'bigmodel', enable_punc: true, enable_ddc: true, result_type: 'full' },
           }))));
         },
         sendAudio(audio, currentTransport) {

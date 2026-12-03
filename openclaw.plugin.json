@@ -27,6 +27,12 @@
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {}
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": ["streaming", "nostream"],
+        "description": "Select live streaming results or audio streaming with segment-level results."
+      }
+    }
   }
 }
