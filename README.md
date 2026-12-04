@@ -25,7 +25,7 @@
 下载插件包后安装：
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.1.0.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.1.1.tgz --force --accept-capabilities
 ```
 
 将自己的语音 Key 写入 OpenClaw 状态目录下的 `.env` 文件，默认位置为
@@ -49,8 +49,8 @@ openclaw gateway call talk.catalog --json
 
 ### 切换听写模式
 
-默认的 `streaming` 模式会边说边出字。`nostream` 仍然边说边上传音频，按段返回结果。
-短句通常在松开麦克风后出字。两种模式都启用了语义顺滑，可以减少语气词和口语重复。
+默认的 `streaming` 模式会边说边出字。`nostream` 仍然边说边上传音频，结束听写后一次返回文字。
+豆包的分句静音阈值设为单次连续停顿 4.5 秒。两种模式都启用了语义顺滑，可以减少语气词和口语重复。
 
 ```sh
 # 切换到 nostream
@@ -89,11 +89,11 @@ WebSocket transport.
 
 ## Install
 
-Download `doubao-dictation-1.1.0.tgz` from the
+Download `doubao-dictation-1.1.1.tgz` from the
 [GitHub releases](https://github.com/Kambrian/doubao-dictation/releases), then run:
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.1.0.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.1.1.tgz --force --accept-capabilities
 ```
 
 `--force` acknowledges this local package source; `--accept-capabilities`
@@ -146,10 +146,10 @@ No WebUI asset patches are included.
 ## Protocol and data
 
 The default `streaming` mode uses the `bigmodel` endpoint for live results.
-The optional `nostream` mode uses `bigmodel_nostream` for segment-level results
-while still uploading audio as you speak. For short dictations the text usually
-arrives after Stop. Switch modes with either command and restart the Gateway if
-the CLI reports a restart is required:
+The optional `nostream` mode uploads audio as you speak and returns the complete
+transcript after Stop. It uses `bigmodel_nostream` with a 4.5-second threshold
+for a single continuous pause when segmenting speech. Switch modes with either
+command and restart the Gateway if the CLI reports a restart is required.
 
 ```sh
 openclaw config set plugins.entries.doubao-dictation.config.mode nostream

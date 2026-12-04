@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Allow a continuous pause of up to 4.5 seconds before silence-based segmentation in `nostream` mode.
+- Deliver the complete `nostream` transcript after Stop.
+
 ## 1.1.0
 
 - Add a switch between live streaming results (`streaming`, the default) and segment-level results (`nostream`).

@@ -8,6 +8,7 @@ const ENDPOINTS = {
 const RESOURCE = 'volc.seedasr.sauc.duration';
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const FINAL_TIMEOUT_MS = 14000;
+const NOSTREAM_SEGMENT_SILENCE_MS = 4500;
 
 export function frame(type, payload) {
   const body = gzipSync(payload);
@@ -78,6 +79,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
     createSession(request) {
       const key = process.env.DOUBAO_ASR_API_KEY?.trim();
       if (!key) throw new Error('DOUBAO_ASR_API_KEY is missing');
+      const isNostream = request.providerConfig?.mode === 'nostream';
       let connection;
       let transport;
       let finished = false;
@@ -104,7 +106,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
       const session = createRealtimeTranscriptionWebSocketSession({
         providerId: 'doubao-dictation',
         callbacks: { onError: fail },
-        url: request.providerConfig?.mode === 'nostream' ? ENDPOINTS.nostream : ENDPOINTS.streaming,
+        url: isNostream ? ENDPOINTS.nostream : ENDPOINTS.streaming,
         headers: {
           'X-Api-Key': key,
           'X-Api-Resource-Id': RESOURCE,
@@ -119,7 +121,13 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
           transport.sendBinary(frame(0x10, Buffer.from(JSON.stringify({
             user: { uid: 'openclaw-dictation' },
             audio: { format: 'pcm', rate: 16000, bits: 16, channel: 1 },
-            request: { model_name: 'bigmodel', enable_punc: true, enable_ddc: true, result_type: 'full' },
+            request: {
+              model_name: 'bigmodel',
+              enable_punc: true,
+              enable_ddc: true,
+              result_type: 'full',
+              ...(isNostream ? { vad_segment_duration: NOSTREAM_SEGMENT_SILENCE_MS } : {}),
+            },
           }))));
         },
         sendAudio(audio, currentTransport) {
@@ -137,7 +145,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
           if (text && text !== latest) {
             if (!latest) request.onSpeechStart?.();
             latest = text;
-            request.onPartial?.(text);
+            if (!isNostream) request.onPartial?.(text);
           }
           if (event.final) {
             clearTimeout(timer);

@@ -69,14 +69,28 @@ test('plugin mode selects the endpoint and keeps DDC enabled', () => {
   assert.deepEqual(provider.resolveConfig({}), { mode: 'streaming' });
   for (const [mode, endpoint] of [['streaming', 'bigmodel'], ['nostream', 'bigmodel_nostream']]) {
    const cfg = { plugins: { entries: { 'doubao-dictation': { config: { mode } } } } };
-   provider.createSession({ providerConfig: provider.resolveConfig({ cfg }) });
+   const partials = [];
+   const transcripts = [];
+   provider.createSession({
+    providerConfig: provider.resolveConfig({ cfg }),
+    onPartial: text => partials.push(text),
+    onTranscript: text => transcripts.push(text),
+   });
    assert.equal(new URL(options.url).pathname, `/api/v3/sauc/${endpoint}`);
-   options.onOpen({
+   const transport = {
     sendBinary(data) {
      const { request } = JSON.parse(gunzipSync(data.subarray(8)));
      assert.equal(request.enable_ddc, true);
+     assert.equal(request.vad_segment_duration, mode === 'nostream' ? 4500 : undefined);
     },
-   });
+    closeNow() {},
+   };
+   options.onOpen(transport);
+   options.onMessage({ body: { result: { text: '第一段' } }, final: false }, transport);
+   assert.deepEqual(partials, mode === 'streaming' ? ['第一段'] : []);
+   assert.deepEqual(transcripts, []);
+   options.onMessage({ body: { result: { text: '第一段第二段' } }, final: true }, transport);
+   assert.deepEqual(transcripts, ['第一段第二段']);
   }
  } finally {
   if (previousKey === undefined) delete process.env.DOUBAO_ASR_API_KEY;
