@@ -3,12 +3,36 @@ import { randomUUID } from 'node:crypto';
 
 const ENDPOINTS = {
   streaming: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel',
+  streamingWithContext: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async',
   nostream: 'wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream',
 };
 const RESOURCE = 'volc.seedasr.sauc.duration';
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const FINAL_TIMEOUT_MS = 14000;
 const NOSTREAM_SEGMENT_SILENCE_MS = 4500;
+const MAX_CONTEXT_MESSAGES = 4;
+const MAX_CONTEXT_CHARS = 600;
+const MAX_CONTEXT_CHARS_PER_MESSAGE = 240;
+
+export function buildDialogContext(messages) {
+  if (!Array.isArray(messages)) return;
+  const contextData = [];
+  let remaining = MAX_CONTEXT_CHARS;
+  for (const message of messages.slice(-MAX_CONTEXT_MESSAGES).reverse()) {
+    if (message?.role !== 'user' && message?.role !== 'assistant') continue;
+    const content = Array.isArray(message.content)
+      ? message.content.filter(part => part?.type === 'text' && typeof part.text === 'string')
+        .map(part => part.text).join(' ')
+      : message.content;
+    if (typeof content !== 'string') continue;
+    const text = content.replace(/\s+/gu, ' ').trim().slice(0, Math.min(remaining, MAX_CONTEXT_CHARS_PER_MESSAGE)).trimEnd();
+    if (!text) continue;
+    contextData.push({ text });
+    remaining -= text.length;
+    if (!remaining) break;
+  }
+  if (contextData.length) return JSON.stringify({ context_type: 'dialog_ctx', context_data: contextData });
+}
 
 export function frame(type, payload) {
   const body = gzipSync(payload);
@@ -69,17 +93,23 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
     label: 'Doubao Streaming Dictation',
     defaultModel: 'bigmodel',
     autoSelectOrder: 10,
-    resolveConfig: ({ cfg }) => ({
-      mode: cfg?.plugins?.entries?.['doubao-dictation']?.config?.mode === 'nostream'
-        ? 'nostream'
-        : 'streaming',
-    }),
+    resolveConfig: ({ cfg }) => {
+      const settings = cfg?.plugins?.entries?.['doubao-dictation']?.config;
+      const mode = settings?.mode === 'nostream' ? 'nostream' : 'streaming';
+      return { mode, useDialogContext: settings?.useDialogContext === true };
+    },
     isConfigured,
     isConfiguredAsync: async () => isConfigured(),
     createSession(request) {
       const key = process.env.DOUBAO_ASR_API_KEY?.trim();
       if (!key) throw new Error('DOUBAO_ASR_API_KEY is missing');
       const isNostream = request.providerConfig?.mode === 'nostream';
+      const dialogContext = request.providerConfig?.useDialogContext
+        ? buildDialogContext(request.providerConfig.dialogMessages)
+        : undefined;
+      const useSecondPass = !isNostream && Boolean(dialogContext);
+      const endpoint = isNostream ? ENDPOINTS.nostream
+        : useSecondPass ? ENDPOINTS.streamingWithContext : ENDPOINTS.streaming;
       let connection;
       let transport;
       let finished = false;
@@ -106,7 +136,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
       const session = createRealtimeTranscriptionWebSocketSession({
         providerId: 'doubao-dictation',
         callbacks: { onError: fail },
-        url: isNostream ? ENDPOINTS.nostream : ENDPOINTS.streaming,
+        url: endpoint,
         headers: {
           'X-Api-Key': key,
           'X-Api-Resource-Id': RESOURCE,
@@ -127,6 +157,8 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
               enable_ddc: true,
               result_type: 'full',
               ...(isNostream ? { vad_segment_duration: NOSTREAM_SEGMENT_SILENCE_MS } : {}),
+              ...(useSecondPass ? { enable_nonstream: true } : {}),
+              ...(dialogContext ? { corpus: { context: dialogContext } } : {}),
             },
           }))));
         },

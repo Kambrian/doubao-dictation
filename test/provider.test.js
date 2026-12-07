@@ -66,13 +66,25 @@ test('plugin mode selects the endpoint and keeps DDC enabled', () => {
     return {};
    },
   });
-  assert.deepEqual(provider.resolveConfig({}), { mode: 'streaming' });
-  for (const [mode, endpoint] of [['streaming', 'bigmodel'], ['nostream', 'bigmodel_nostream']]) {
-   const cfg = { plugins: { entries: { 'doubao-dictation': { config: { mode } } } } };
+  assert.deepEqual(provider.resolveConfig({}), { mode: 'streaming', useDialogContext: false });
+  for (const [mode, useDialogContext, withMessages, endpoint] of [
+   ['streaming', false, true, 'bigmodel'],
+   ['streaming', true, false, 'bigmodel'],
+   ['streaming', true, true, 'bigmodel_async'],
+   ['nostream', true, true, 'bigmodel_nostream'],
+  ]) {
+   const cfg = { plugins: { entries: { 'doubao-dictation': { config: { mode, useDialogContext } } } } };
    const partials = [];
    const transcripts = [];
    provider.createSession({
-    providerConfig: provider.resolveConfig({ cfg }),
+    providerConfig: {
+     ...provider.resolveConfig({ cfg }),
+     dialogMessages: withMessages ? [
+      { role: 'user', content: '比较 HBTplus 和其他算法。' },
+      { role: 'tool', content: '工具输出' },
+      { role: 'assistant', content: [{ type: 'text', text: '可以比较并合树。' }, { type: 'image', url: 'image' }] },
+     ] : [],
+    },
     onPartial: text => partials.push(text),
     onTranscript: text => transcripts.push(text),
    });
@@ -82,6 +94,11 @@ test('plugin mode selects the endpoint and keeps DDC enabled', () => {
      const { request } = JSON.parse(gunzipSync(data.subarray(8)));
      assert.equal(request.enable_ddc, true);
      assert.equal(request.vad_segment_duration, mode === 'nostream' ? 4500 : undefined);
+     assert.equal(request.enable_nonstream, endpoint === 'bigmodel_async' ? true : undefined);
+     assert.deepEqual(request.corpus && JSON.parse(request.corpus.context), useDialogContext && withMessages ? {
+      context_type: 'dialog_ctx',
+      context_data: [{ text: '可以比较并合树。' }, { text: '比较 HBTplus 和其他算法。' }],
+     } : undefined);
     },
     closeNow() {},
    };

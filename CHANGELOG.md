@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Add opt-in conversation context in both dictation modes. Streaming with context uses live partial results and Doubao second-pass recognition.
+- Provide a manual history bridge for OpenClaw 2026.12.3 build `c690870c055d`.
+
 ## 1.1.1
 
 - Allow a continuous pause of up to 4.5 seconds before silence-based segmentation in `nostream` mode.

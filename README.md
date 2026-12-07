@@ -25,7 +25,7 @@
 下载插件包后安装：
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.1.1.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.2.0.tgz --force --accept-capabilities
 ```
 
 将自己的语音 Key 写入 OpenClaw 状态目录下的 `.env` 文件，默认位置为
@@ -59,6 +59,13 @@ openclaw config set plugins.entries.doubao-dictation.config.mode nostream
 openclaw config set plugins.entries.doubao-dictation.config.mode streaming
 ```
 
+### 会话上下文（可选）
+
+默认关闭。启用后，每次开始听写最多将当前会话最近 4 条消息的文字片段（合计最多
+600 字符）随音频发给火山引擎。流式模式保留实时出字，并在第二遍识别时参考上下文。
+需要网关提供近期消息。OpenClaw 2026.12.3 的接入步骤见下方
+[Optional conversation context](#optional-conversation-context)。
+
 ### 使用范围与隐私
 
 本文的听写入口指 **OpenClaw WebUI**。Android 等原生客户端可能仍调用手机系统的
@@ -89,11 +96,11 @@ WebSocket transport.
 
 ## Install
 
-Download `doubao-dictation-1.1.1.tgz` from the
+Download `doubao-dictation-1.2.0.tgz` from the
 [GitHub releases](https://github.com/Kambrian/doubao-dictation/releases), then run:
 
 ```sh
-openclaw plugins install ./doubao-dictation-1.1.1.tgz --force --accept-capabilities
+openclaw plugins install ./doubao-dictation-1.2.0.tgz --force --accept-capabilities
 ```
 
 `--force` acknowledges this local package source; `--accept-capabilities`
@@ -175,6 +182,29 @@ report the numeric code without copying remote response bodies.
 
 Protocol reference:
 https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-automatic-speech-recognition-websocket?lang=zh
+
+## Optional conversation context
+
+Context sharing defaults to off. When enabled, the plugin can send plain text
+from up to four recent messages in the current chat, capped at 600 characters,
+to Volcengine alongside dictation audio. Streaming uses `bigmodel_async` with
+live partial results and second-pass recognition when context is available.
+
+The Gateway must supply those messages using the caller's existing chat-history
+access. For OpenClaw 2026.12.3 build `c690870c055d`, the tagged GitHub source
+includes a helper that backs up and patches the running Gateway installation.
+Point it at that installation's `dist` directory and restart the Gateway once.
+
+```sh
+node scripts/enable-dialog-context.mjs /path/to/openclaw/dist
+openclaw gateway restart
+openclaw config set plugins.entries.doubao-dictation.config.useDialogContext true --strict-json
+```
+
+Set `useDialogContext` to `false` to disable sharing for future dictations.
+Standard dictation remains available when the Gateway has no chat context.
+After an OpenClaw upgrade, the history bridge needs a compatible host build or
+an updated helper.
 
 ## Development and packaging
 

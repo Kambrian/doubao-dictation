@@ -32,6 +32,11 @@
         "type": "string",
         "enum": ["streaming", "nostream"],
         "description": "Select live streaming results or audio streaming with segment-level results."
+      },
+      "useDialogContext": {
+        "type": "boolean",
+        "default": false,
+        "description": "Allow recent text from the current chat to be sent to Volcengine for dictation when the Gateway provides it."
       }
     }
   }
