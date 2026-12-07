@@ -6,22 +6,26 @@ const [dist] = process.argv.slice(2);
 if (!dist) throw new Error('Usage: node scripts/enable-dialog-context.mjs /path/to/openclaw/dist');
 
 const build = JSON.parse(readFileSync(join(dist, 'build-info.json'), 'utf8'));
-if (build.commit !== 'c690870c055d6fa0c7b421b5e95ed207b2f79704') {
-  throw new Error('This bridge targets OpenClaw 2026.12.3 build c690870c055d.');
-}
+const supportedBuilds = {
+  c690870c055d6fa0c7b421b5e95ed207b2f79704: ['handlers-0m6tcUqn.mjs', 'server-in-process-dispatch-B0a_ERMj.mjs', 's', 'p', 'm', 'h'],
+  ba32dcf00fb71074f3e8bac94d14c1cb009430a0: ['handlers-M3tgXhcE.mjs', 'server-in-process-dispatch-CtmVo8L-.mjs', 'l', 'm', 'h', 'g'],
+};
+const files = Object.hasOwn(supportedBuilds, build.commit) && supportedBuilds[build.commit];
+if (!files) throw new Error('Unsupported OpenClaw Gateway build: ' + build.commit);
 
-const path = join(dist, 'handlers-0m6tcUqn.mjs');
+const [handler, dispatcher, target, provider, authority, relay] = files;
+const path = join(dist, handler);
 const original = readFileSync(path, 'utf8');
 const start = 'if(l===`transcription`){if(u!==`gateway-relay`||d!==`none`){';
-const retain = 'const m=a?.retain?.();let h;try{h=createTalkTranscriptionRelaySession(';
-const options = 'context:r,connId:f,assertCurrent,releaseAuthority:m,...s?{sessionKey:s.canonicalKey}:{},...p})';
+const retain = `const ${authority}=a?.retain?.();let ${relay};try{${relay}=createTalkTranscriptionRelaySession(`;
+const options = `context:r,connId:f,assertCurrent,releaseAuthority:${authority},...${target}?{sessionKey:${target}.canonicalKey}:{},...${provider}})`;
 const bridge = `
 let dialogMessages;
-if (s && !isIncognitoSessionKey(s.canonicalKey) && p.provider?.id === "doubao-dictation" && p.providerConfig.useDialogContext) {
+if (${target} && !isIncognitoSessionKey(${target}.canonicalKey) && ${provider}.provider?.id === "doubao-dictation" && ${provider}.providerConfig.useDialogContext) {
   try {
-    const { dispatchGatewayRequestInProcess } = await import("./server-in-process-dispatch-B0a_ERMj.mjs");
+    const { dispatchGatewayRequestInProcess } = await import("./${dispatcher}");
     const history = await dispatchGatewayRequestInProcess("chat.history", {
-      sessionKey: s.canonicalKey, limit: 4, maxBytes: 8192,
+      sessionKey: ${target}.canonicalKey, limit: 4, maxBytes: 8192,
     }, {
       context: r, client: i, methodRegistry: r.getGatewayMethodRegistry?.(),
       hasCurrentClientAuthority: dictationClientAuthority,
@@ -50,7 +54,7 @@ if (original.includes('const dictationClientAuthority=s;') &&
   let patched = replaceOnce(original, start, 'const dictationClientAuthority=s;' + start);
   patched = replaceOnce(patched, retain, bridge + retain);
   patched = replaceOnce(patched, options,
-    options.slice(0, -2) + ',...Array.isArray(dialogMessages)?{providerConfig:{...p.providerConfig,dialogMessages}}:{}})');
+    options.slice(0, -2) + `,...Array.isArray(dialogMessages)?{providerConfig:{...${provider}.providerConfig,dialogMessages}}:{}})`);
   copyFileSync(path, path + '.before-doubao-context', constants.COPYFILE_EXCL);
   const temporary = path + '.doubao-context-' + process.pid;
   try {
