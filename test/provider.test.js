@@ -106,8 +106,10 @@ test('plugin mode selects the endpoint and keeps DDC enabled', () => {
    options.onMessage({ body: { result: { text: '第一段' } }, final: false }, transport);
    assert.deepEqual(partials, mode === 'streaming' ? ['第一段'] : []);
    assert.deepEqual(transcripts, []);
-   options.onMessage({ body: { result: { text: '第一段第二段' } }, final: true }, transport);
-   assert.deepEqual(transcripts, ['第一段第二段']);
+   const spoken = '嗯嗯啊啊，这个这个，明天明天再跑一遍。非常非常重要，记下“这个这个”。';
+   options.onMessage({ body: { result: { text: spoken } }, final: true }, transport);
+   assert.deepEqual(transcripts, ['明天再跑一遍。非常非常重要，记下“这个这个”。']);
+   if (mode === 'streaming') assert.equal(partials.at(-1), spoken);
   }
  } finally {
   if (previousKey === undefined) delete process.env.DOUBAO_ASR_API_KEY;

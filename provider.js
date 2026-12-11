@@ -14,6 +14,17 @@ const MAX_CONTEXT_MESSAGES = 4;
 const MAX_CONTEXT_CHARS = 600;
 const MAX_CONTEXT_CHARS_PER_MESSAGE = 240;
 
+function cleanDictation(text) {
+  // Preserve explicitly quoted text, where a repetition may be intentional.
+  return text.split(/(「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"|`[^`]*`)/u)
+    .map((part, index) => index % 2 ? part : part
+      .replace(/(^|[，,、。！？；：\s])[嗯呃额唔啊]+(?:[，,、\t ]+[嗯呃额唔啊]+)*[，,、\t ]+/gu, '$1')
+      .replace(/(^|[，,、。！？；：\s])(这个|那个)(?:[，,、\t ]*\2)+[，,、\t ]+/gu, '$1')
+      .replace(/(这个|那个|就是|然后|所以|今天|明天|昨天)(?:[，,、\t ]*\1)+/gu, '$1')
+      .replace(/(^|[，,、\t ])[嗯呃额唔啊]+(?=[。！？.!?]?(?:\s|$))/gu, '$1'))
+    .join('').replace(/^[，,、\s]+|[，,、\s]+$/gu, '').replace(/[，,、]+(?=[。！？.!?]$)/u, '');
+}
+
 export function buildDialogContext(messages) {
   if (!Array.isArray(messages)) return;
   const contextData = [];
@@ -183,7 +194,7 @@ export function buildProvider({ createRealtimeTranscriptionWebSocketSession }) {
             clearTimeout(timer);
             finished = true;
             try {
-              if (latest) request.onTranscript?.(latest);
+              if (latest) request.onTranscript?.(cleanDictation(latest) || latest);
             } finally {
               resolveFinal();
               currentTransport.closeNow();

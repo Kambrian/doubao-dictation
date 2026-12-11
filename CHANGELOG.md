@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Trim stray Chinese filler words and stuttered repetitions from final transcripts while preserving quoted text.
+- Upgrade `scripts/enable-dialog-context.mjs` to Acorn AST structural matching with `--check` and `--dry-run`, removing hardcoded OpenClaw build hashes while failing closed on layout changes.
+
 ## 1.2.0
 
 - Add opt-in conversation context in both dictation modes. Streaming with context uses live partial results and Doubao second-pass recognition.

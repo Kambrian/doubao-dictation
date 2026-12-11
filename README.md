@@ -191,11 +191,14 @@ to Volcengine alongside dictation audio. Streaming uses `bigmodel_async` with
 live partial results and second-pass recognition when context is available.
 
 The Gateway must supply those messages using the caller's existing chat-history
-access. For OpenClaw 2026.12.3 build `c690870c055d`, the tagged GitHub source
-includes a helper that backs up and patches the running Gateway installation.
-Point it at that installation's `dist` directory and restart the Gateway once.
+access. The GitHub source includes a helper (`scripts/enable-dialog-context.mjs`)
+that uses Acorn AST structural matching to locate the `talk.session.create`
+handler and in-process dispatcher across OpenClaw builds, failing closed without
+modifying files if the host layout changes. Point it at the running Gateway
+installation's `dist` directory and restart the Gateway once.
 
 ```sh
+node scripts/enable-dialog-context.mjs --check /path/to/openclaw/dist
 node scripts/enable-dialog-context.mjs /path/to/openclaw/dist
 openclaw gateway restart
 openclaw config set plugins.entries.doubao-dictation.config.useDialogContext true --strict-json
